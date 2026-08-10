@@ -1,0 +1,41 @@
+name: Security Gate — SAST & Dependency Scan
+
+on: [push, pull_request]
+
+jobs:
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Semgrep SAST Scan (PHP Security Ruleset)
+        uses: semgrep/semgrep-action@v1
+        with:
+          config: p/php p/owasp-top-ten
+        continue-on-error: true
+      
+      - name: Upload Semgrep Results
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-results
+          path: |
+            semgrep.sarif
+
+  dependency-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: OWASP Dependency Check
+        uses: dependency-check/Dependency-Check_Action@main
+        with:
+          project: 'bWAPP Remediated'
+          path: '.'
+          format: 'HTML'
+        continue-on-error: true
+      
+      - name: Upload Dependency Check Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-check-report
+          path: reports/

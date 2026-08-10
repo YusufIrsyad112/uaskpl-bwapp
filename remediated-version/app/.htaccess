@@ -1,0 +1,19 @@
+# REMEDIASI: .htaccess untuk security hardening
+# Matikan directory listing
+Options -Indexes
+
+# Sembunyikan versi server
+ServerSignature Off
+
+# Redirect phpinfo
+Redirect 301 /phpinfo.php /portal.php
+
+# Security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # CSP untuk mencegah XSS
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+</IfModule>

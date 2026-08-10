@@ -1,0 +1,203 @@
+============================================================
+PATCH DIFF: bWAPP Vulnerable -> Remediated (6 files)
+============================================================
+
+--- sqli_1.php ---
+--- vulnerable-version/app/sqli_1.php	2022-05-07 00:07:29.000000000 +0700
++++ remediated-version/app/sqli_1.php	2026-08-10 12:19:04.264458300 +0700
+@@ -140,9 +140,12 @@
+ 
+     $title = $_GET["title"];
+ 
+-    $sql = "SELECT * FROM movies WHERE title LIKE '%" . sqli($title) . "%'";
+-
+-    $recordset = mysql_query($sql, $link);
++    // REMEDIASI: Gunakan prepared statement untuk mencegah SQL Injection
++    $sql = "SELECT * FROM movies WHERE title LIKE CONCAT('%', ?, '%')";
++    $stmt = $link->prepare($sql);
++    $stmt->bind_param("s", $title);
++    $stmt->execute();
++    $recordset = $stmt->get_result();
+ 
+     if(!$recordset)
+     {
+@@ -211,7 +214,8 @@
+ 
+     }
+ 
+-    mysql_close($link);
++    $stmt->close();
++    $link->close();
+ 
+ }
+ 
+
+--- xss_get.php ---
+--- vulnerable-version/app/xss_get.php	2022-05-07 00:07:29.000000000 +0700
++++ remediated-version/app/xss_get.php	2026-08-10 12:19:04.231206500 +0700
+@@ -141,7 +141,8 @@
+         else            
+         { 
+ 
+-            echo "Welcome " . xss($firstname) . " " . xss($lastname);   
++            // REMEDIASI: Encode output untuk mencegah XSS
++            echo "Welcome " . htmlspecialchars(xss($firstname), ENT_QUOTES, 'UTF-8') . " " . htmlspecialchars(xss($lastname), ENT_QUOTES, 'UTF-8');   
+ 
+         }
+ 
+
+--- xss_stored_1.php ---
+--- vulnerable-version/app/xss_stored_1.php	2022-05-07 00:07:29.000000000 +0700
++++ remediated-version/app/xss_stored_1.php	2026-08-10 12:19:11.061966000 +0700
+@@ -298,7 +298,7 @@
+             <td align="center"><?php echo $row->id; ?></td>
+             <td><?php echo $row->owner; ?></td>
+             <td><?php echo $row->date; ?></td>
+-            <td><?php echo xss_check_3($row->entry); ?></td>
++            <td><?php echo htmlspecialchars($row->entry, ENT_QUOTES, 'UTF-8'); ?></td>
+ 
+         </tr>
+ 
+@@ -317,7 +317,7 @@
+             <td align="center"><?php echo $row->id; ?></td>
+             <td><?php echo $row->owner; ?></td>
+             <td><?php echo $row->date; ?></td>
+-            <td><?php echo xss_check_4($row->entry); ?></td>
++            <td><?php echo htmlspecialchars($row->entry, ENT_QUOTES, 'UTF-8'); ?></td>
+ 
+         </tr>
+ 
+@@ -335,7 +335,7 @@
+             <td align="center"><?php echo $row->id; ?></td>
+             <td><?php echo $row->owner; ?></td>
+             <td><?php echo $row->date; ?></td>
+-            <td><?php echo $row->entry; ?></td>
++            <td><?php echo htmlspecialchars($row->entry, ENT_QUOTES, 'UTF-8'); ?></td>
+ 
+         </tr>
+ 
+
+--- insecure_direct_object_ref_1.php ---
+--- vulnerable-version/app/insecure_direct_object_ref_1.php	2022-05-07 00:07:28.000000000 +0700
++++ remediated-version/app/insecure_direct_object_ref_1.php	2026-08-10 12:19:49.064281300 +0700
+@@ -47,16 +47,13 @@
+             if($_COOKIE["security_level"] != "1" && $_COOKIE["security_level"] != "2") 
+             {
+ 
+-                if(isset($_REQUEST["login"]) && $_REQUEST["login"])
+-                {
+-
+-                    $login = $_REQUEST["login"];
+-                    $login = mysqli_real_escape_string($link, $login);
+-                    
+-                    $secret = mysqli_real_escape_string($link, $secret);
+-                    $secret = htmlspecialchars($secret, ENT_QUOTES, "UTF-8");
++                // REMEDIASI: Validasi kepemilikan resource — gunakan session, bukan request
++                $login = $_SESSION["login"];  // <-- DIPERBAIKI: dari session, bukan $_REQUEST
++                
++                $secret = mysqli_real_escape_string($link, $secret);
++                $secret = htmlspecialchars($secret, ENT_QUOTES, "UTF-8");
+ 
+-                    $sql = "UPDATE users SET secret = '" . $secret . "' WHERE login = '" . $login . "'";
++                $sql = "UPDATE users SET secret = '" . $secret . "' WHERE login = '" . $login . "'";
+ 
+                     // Debugging
+                     // echo $sql;      
+@@ -72,15 +69,8 @@
+ 
+                     $message = "<font color=\"green\">The secret has been changed!</font>";
+ 
+-                }
+-
+-                else 
+-                {
++    }
+ 
+-                    $message = "<font color=\"red\">Invalid login!</font>"; 
+-
+-                }
+-                
+             }
+ 
+             else
+
+--- ba_insecure_login_1.php ---
+--- vulnerable-version/app/ba_insecure_login_1.php	2022-05-07 00:07:28.000000000 +0700
++++ remediated-version/app/ba_insecure_login_1.php	2026-08-10 12:19:26.323607100 +0700
+@@ -134,19 +134,28 @@
+ if(isset($_POST["form"]))   
+ { 
+         
+-    if($_POST["login"] == "tonystark" && $_POST["password"] == "I am Iron Man")
+-    {
+-        
++                // REMEDIASI: Hapus hardcoded credentials, gunakan database + password_hash
++                $login = mysqli_real_escape_string($link, $_POST["login"]);
++                $sql = "SELECT password FROM users WHERE login = '$login'";
++                $result = $link->query($sql);
++                
++                if($result && $row = $result->fetch_object())
++                {
++                    if(password_verify($_POST["password"], $row->password))
++                    {
++                        
+         $message = "<font color=\"green\">Successful login! You really are Iron Man :)</font>";
+         
+-    }
+-    
+-    else        
+-    {
+-
+-        $message = "<font color=\"red\">Invalid credentials!</font>";
+-
+-    }
++                    }
++                    else
++                    {
++                        $message = "<font color=\"red\">Invalid credentials!</font>";
++                    }
++                }
++                else
++                {
++                    $message = "<font color=\"red\">Invalid credentials!</font>";
++                }
+     
+ }
+     
+
+--- security.php ---
+--- vulnerable-version/app/security.php	2022-05-07 00:07:28.000000000 +0700
++++ remediated-version/app/security.php	2026-08-10 12:19:49.038359700 +0700
+@@ -18,6 +18,15 @@
+ 
+ include("admin/settings.php");
+ 
++// REMEDIASI: Set secure session cookie flags
++session_set_cookie_params([
++    'lifetime' => 0,
++    'path'     => '/',
++    'domain'   => '',
++    'secure'   => true,    // Hanya kirim via HTTPS (untuk production)
++    'httponly' => true,    // Cegah akses JavaScript
++    'samesite' => 'Strict' // Cegah CSRF
++]);
+ session_start();
+ 
+ $addresses = array();
+
+--- phpinfo.php ---
+--- vulnerable-version/app/phpinfo.php	2022-05-07 00:07:28.000000000 +0700
++++ remediated-version/app/phpinfo.php	2026-08-10 12:19:26.367167600 +0700
+@@ -16,6 +16,9 @@
+ 
+ */
+ 
+-phpinfo();
++// REMEDIASI: Hapus phpinfo() — ganti dengan redirect ke halaman aman
++// phpinfo();
++header("Location: portal.php");
++exit;
+ 
+ ?>
+\ No newline at end of file
+
